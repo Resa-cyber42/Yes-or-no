@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Магический Шар 🎱</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  
+  body {
+    font-family: 'Segoe UI', sans-serif;
+    min-height: 100vh;
+    background: radial-gradient(circle at 50% 0%, #2a1a5e 0%, #0a0520 60%, #000 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    overflow: hidden;
+  }
+
+  .container {
+    text-align: center;
+    padding: 20px;
+    width: 100%;
+    max-width: 500px;
+  }
+
+  h1 {
+    font-size: 2rem;
+    margin-bottom: 10px;
+    background: linear-gradient(90deg, #a78bfa, #60a5fa, #a78bfa);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-size: 200% auto;
+    animation: shine 3s linear infinite;
+  }
+
+  @keyframes shine {
+    to { background-position: 200% center; }
+  }
+
+  .subtitle {
+    color: #9ca3af;
+    margin-bottom: 30px;
+    font-size: 0.95rem;
+  }
+
+  .ball {
+    width: 240px;
+    height: 240px;
+    margin: 20px auto 30px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #4c1d95, #1e1b4b 60%, #0f0a2e 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    box-shadow: 
+      0 0 60px rgba(139, 92, 246, 0.4),
+      inset -20px -20px 60px rgba(0,0,0,0.6),
+      inset 20px 20px 40px rgba(139, 92, 246, 0.15);
+    transition: all 0.5s ease;
+  }
+
+  .ball.listening {
+    animation: pulse 1.5s ease-in-out infinite;
+    box-shadow: 
+      0 0 100px rgba(96, 165, 250, 0.8),
+      inset -20px -20px 60px rgba(0,0,0,0.6),
+      inset 20px 20px 40px rgba(96, 165, 250, 0.3);
+  }
+
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.05); }
+  }
+
+  .ball .answer {
+    font-size: 2.5rem;
+    font-weight: bold;
+    text-align: center;
+    padding: 20px;
+    transition: opacity 0.4s;
+  }
+
+  .ball .answer.yes { color: #4ade80; text-shadow: 0 0 30px #4ade80; }
+  .ball .answer.no { color: #f87171; text-shadow: 0 0 30px #f87171; }
+  .ball .answer.thinking { color: #a78bfa; font-size: 1.5rem; }
+
+  .mic-icon {
+    font-size: 3rem;
+    opacity: 0.7;
+  }
+
+  button {
+    padding: 15px 40px;
+    font-size: 1.1rem;
+    font-weight: 600;
+    border: none;
+    border-radius: 50px;
+    background: linear-gradient(135deg, #8b5cf6, #6366f1);
+    color: white;
+    cursor: pointer;
+    transition: all 0.3s;
+    box-shadow: 0 8px 30px rgba(139, 92, 246, 0.4);
+    margin: 5px;
+  }
+
+  button:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 40px rgba(139, 92, 246, 0.6);
+  }
+
+  button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  button.listening-btn {
+    background: linear-gradient(135deg, #ef4444, #dc2626);
+    animation: pulse 1.5s ease-in-out infinite;
+  }
+
+  .hint {
+    margin-top: 20px;
+    color: #6b7280;
+    font-size: 0.85rem;
+    min-height: 20px;
+  }
+
+  .voice-status {
+    margin-top: 15px;
+    font-size: 0.9rem;
+    color: #a78bfa;
+    min-height: 24px;
+  }
+
+  .controls { margin-top: 20px; }
+
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+  <div class="container">
+    <h1>🎱 Магический Шар</h1>
+    <p class="subtitle">Задай вопрос голосом — получи ответ</p>
+
+    <div class="ball" id="ball">
+      <div class="answer" id="answer">
+        <span class="mic-icon" id="micIcon">🎤</span>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button id="startBtn">Начать</button>
+      <button id="voiceBtn" class="hidden">🎤 Задать вопрос</button>
+      <button id="stopBtn" class="hidden">Стоп</button>
+    </div>
+
+    <div class="voice-status" id="voiceStatus"></div>
+    <div class="hint" id="hint"></div>
+  </div>
+
+<script>
+  const ball = document.getElementById('ball');
+  const answerEl = document.getElementById('answer');
+  const startBtn = document.getElementById('startBtn');
+  const voiceBtn = document.getElementById('voiceBtn');
+  const stopBtn = document.getElementById('stopBtn');
+  const voiceStatus = document.getElementById('voiceStatus');
+  const hint = document.getElementById('hint');
+
+  let recognition = null;
+  let isListening = false;
+  let started = false;
+
+  // Проверка поддержки
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  // Массив ответов с небольшим перекосом для интереса
+  function getAnswer(question) {
+    const q = question.toLowerCase();
+    
+    // Особая логика — можно расширять
+    if (q.includes('да') || q.includes('конечно')) return Math.random() > 0.2;
+    if (q.includes('нет')) return Math.random() > 0.7;
+    
+    // Обычный случайный ответ 50/50
+    return Math.random() > 0.5;
+  }
+
+  function showAnswer(text) {
+    answerEl.className = 'answer';
+    answerEl.style.opacity = '0';
+    setTimeout(() => {
+      answerEl.textContent = text;
+      answerEl.className = 'answer ' + (text === 'ДА' ? 'yes' : 'no');
+      answerEl.style.opacity = '1';
+    }, 200);
+  }
+
+  function setThinking() {
+    answerEl.textContent = '🤔 Думаю...';
+    answerEl.className = 'answer thinking';
+  }
+
+  function resetBall() {
+    answerEl.innerHTML = '<span class="mic-icon">🎤</span>';
+    answerEl.className = 'answer';
+  }
+
+  // Инициализация распознавания речи
+  function initRecognition() {
+    if (!SpeechRecognition) {
+      voiceStatus.textContent = '❌ Ваш браузер не поддерживает распознавание речи. Используйте Chrome или Edge.';
+      return false;
+    }
+
+    recognition = new SpeechRecognition();
+    recognition.lang = 'ru-RU';
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+
+    recognition.onstart = () => {
+      isListening = true;
+      ball.classList.add('listening');
+      voiceBtn.classList.add('listening-btn');
+      voiceBtn.textContent = '🎤 Слушаю...';
+      voiceStatus.textContent = 'Говорите ваш вопрос...';
+      answerEl.textContent = '👂 Слушаю...';
+      answerEl.className = 'answer thinking';
+    };
+
+    recognition.onresult = (event) => {
+      const transcript = event.results[0][0].transcript;
+      voiceStatus.textContent = `Вы спросили: "${transcript}"`;
+      
+      setThinking();
+      ball.classList.remove('listening');
+      voiceBtn.classList.remove('listening-btn');
+      voiceBtn.textContent = '🎤 Задать вопрос';
+
+      // Задержка "раздумий" — как магический шар
+      setTimeout(() => {
+        const yes = getAnswer(transcript);
+        showAnswer(yes ? 'ДА' : 'НЕТ');
+      }, 1500);
+    };
+
+    recognition.onerror = (event) => {
+      console.error('Speech error:', event.error);
+      let msg = 'Ошибка распознавания';
+      if (event.error === 'no-speech') msg = 'Не услышал вопрос, попробуйте ещё раз';
+      else if (event.error === 'not-allowed') msg = 'Разрешите доступ к микрофону';
+      else if (event.error === 'network') msg = 'Проблема с сетью';
+      
+      voiceStatus.textContent = '❌ ' + msg;
+      stopListeningUI();
+    };
+
+    recognition.onend = () => {
+      isListening = false;
+      stopListeningUI();
+    };
+
+    return true;
+  }
+
+  function stopListeningUI() {
+    ball.classList.remove('listening');
+    voiceBtn.classList.remove('listening-btn');
+    if (started) {
+      voiceBtn.textContent = '🎤 Задать вопрос';
+      voiceBtn.disabled = false;
+    }
+  }
+
+  function startListening() {
+    if (!recognition || isListening) return;
+    
+    // Сброс шара
+    resetBall();
+    voiceStatus.textContent = '';
+    hint.textContent = '';
+
+    try {
+      recognition.start();
+    } catch (e) {
+      console.error(e);
+      // Если уже запущено — перезапуск
+      recognition.stop();
+      setTimeout(() => recognition.start(), 300);
+    }
+  }
+
+  startBtn.addEventListener('click', () => {
+    if (!initRecognition()) {
+      startBtn.disabled = true;
+      return;
+    }
+    
+    started = true;
+    startBtn.classList.add('hidden');
+    voiceBtn.classList.remove('hidden');
+    stopBtn.classList.remove('hidden');
+    hint.textContent = 'Нажмите "Задать вопрос" и говорите после сигнала';
+  });
+
+  voiceBtn.addEventListener('click', startListening);
+
+  stopBtn.addEventListener('click', () => {
+    if (recognition) recognition.stop();
+    started = false;
+    stopBtn.classList.add('hidden');
+    voiceBtn.classList.add('hidden');
+    startBtn.classList.remove('hidden');
+    startBtn.disabled = false;
+    resetBall();
+    voiceStatus.textContent = '';
+    hint.textContent = '';
+  });
+
+  // Обработка на всякий случай
+  window.addEventListener('beforeunload', () => {
+    if (recognition) recognition.stop();
+  });
+</script>
+</body>
+</html>
